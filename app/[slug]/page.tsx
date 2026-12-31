@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
 import { PlaceholderVisual } from '@/components/placeholder-visual';
 import { SectionHeading } from '@/components/section-heading';
 
@@ -19,5 +18,5 @@ export function generateStaticParams() { return Object.keys(pages).map((slug) =>
 export async function generateMetadata({ params }: { params: Promise<{slug:string}> }): Promise<Metadata> { const {slug}=await params; return { title: pages[slug]?.kicker ?? 'Page' }; }
 export default async function ContentPage({ params }: { params: Promise<{slug:string}> }) {
   const { slug } = await params; const page = pages[slug]; if (!page) notFound();
-  return <main className="content-page section-shell"><div className="page-topline"><span className="eyebrow">CHEA / NITC</span><span className="eyebrow">{page.kicker}</span></div><div className="page-hero"><div><span className="eyebrow">{page.kicker}</span><h1>{page.title}</h1><p>{page.intro}</p></div><PlaceholderVisual variant={page.visual} label={`${page.kicker} · IMAGE PLACEHOLDER`} className="page-visual"/></div><SectionHeading kicker="EXPLORE THIS SECTION" title="A work in progress." body="This MVP uses clearly identified placeholders. Official information and imagery can replace them as they become available."/><div className="content-blocks">{page.blocks.map((b,i)=><article className="content-block" key={b.title} data-reveal><span className="focus-number">0{i+1}</span><div><h2>{b.title}</h2><p>{b.text}</p></div></article>)}</div><div className="page-end-cta"><p>Have something to add or correct?</p><Link href="/contact" className="text-link">Get in touch <ArrowUpRight size={15}/></Link></div></main>;
+  return <main className="content-page section-shell"><div className="page-hero"><div><h1>{page.title}</h1><p>{page.intro}</p></div><PlaceholderVisual variant={page.visual} label={`${page.kicker} image placeholder`} className="page-visual"/></div><SectionHeading title="A work in progress." body="This MVP uses clearly identified placeholders. Official information and imagery can replace them as they become available."/><div className="content-blocks">{page.blocks.map((b)=><article className="content-block" key={b.title}><div><h2>{b.title}</h2><p>{b.text}</p></div></article>)}</div><div className="page-end-cta"><p>Have something to add or correct?</p><Link href="/contact" className="text-link">Get in touch</Link></div></main>;
 }
