@@ -316,6 +316,97 @@ select {
   cursor: pointer;
 }
 
+.theme-toggle.theme-toggler-slider-button {
+  width: 88px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.theme-toggler-slider-button.is-dragging {
+  cursor: grabbing;
+}
+
+.theme-toggler-slider {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  user-select: none;
+}
+
+.theme-toggler-slider-side {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+
+.theme-toggler-slider-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+
+.theme-toggler-slider-divider::before {
+  content: '';
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: 0;
+  width: 1px;
+  background: var(--border);
+}
+
+.theme-toggler-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--accent-foreground);
+  background: var(--primary);
+  transform: translate(-50%, -50%);
+}
+
+@keyframes theme-toggler-squish {
+  0% { transform: translate(-50%, -50%) scaleX(1); }
+  32% { transform: translate(-50%, -50%) scaleX(1.18); }
+  65% { transform: translate(-50%, -50%) scaleX(.9); }
+  82% { transform: translate(-50%, -50%) scaleX(1.06); }
+  100% { transform: translate(-50%, -50%) scaleX(1); }
+}
+
+.theme-toggler-slider-button.is-snapping .theme-toggler-slider-divider {
+  transition: left 560ms cubic-bezier(.22,.75,.25,1);
+}
+
+.theme-toggler-slider-button.is-snapping .theme-toggler-slider-thumb {
+  animation: theme-toggler-squish 560ms cubic-bezier(.22,.75,.25,1) both;
+}
+
+.theme-toggler-slider-button.is-dragging .theme-toggler-slider-divider {
+  transition: none;
+}
+
+.theme-toggler-slider-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
 .theme-toggle:hover {
   color: var(--accent-foreground);
   border-color: var(--primary);

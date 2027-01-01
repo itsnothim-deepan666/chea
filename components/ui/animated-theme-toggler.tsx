@@ -5,7 +5,6 @@ import { Moon, Sun } from "lucide-react"
 import { flushSync } from "react-dom"
 
 import { cn } from "@/lib/utils"
-import { InteractiveHoverButton } from "@/components/ui/interactive-hover-button"
 
 export type TransitionVariant =
   | "circle"
@@ -33,6 +32,9 @@ interface AnimatedThemeTogglerProps extends React.ComponentPropsWithoutRef<"butt
   theme?: "light" | "dark"
   /** Called on toggle. Pair with `theme` for controlled usage. */
   onThemeChange?: (theme: "light" | "dark") => void
+  iconLayout?: "active" | "slider"
+  /** Position percentage at which a drag snaps to the other theme. */
+  threshold?: number
 }
 
 function polygonCollapsed(point: string, vertexCount: number): string {
@@ -164,12 +166,18 @@ export const AnimatedThemeToggler = ({
   theme,
   onThemeChange,
   onClick,
+  iconLayout = "active",
+  threshold = 50,
   ...props
 }: AnimatedThemeTogglerProps) => {
   const shape = variant ?? "circle"
   const isControlled = theme !== undefined
   const [internalIsDark, setInternalIsDark] = useState(false)
   const isDark = isControlled ? theme === "dark" : internalIsDark
+  const [sliderPosition, setSliderPosition] = useState(isDark ? 100 : 0)
+  const [isDragging, setIsDragging] = useState(false)
+  const [isSnapping, setIsSnapping] = useState(false)
+  const [snapSequence, setSnapSequence] = useState(0)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const isTransitioningRef = useRef(false)
   const activeAnimRef = useRef<Animation | null>(null)
@@ -210,10 +218,19 @@ export const AnimatedThemeToggler = ({
     return () => observer.disconnect()
   }, [isControlled])
 
-  const toggleTheme = useCallback(() => {
+  useEffect(() => {
+    if (isDragging) return
+    setIsSnapping(true)
+    setSliderPosition(isDark ? 100 : 0)
+    setSnapSequence((sequence) => sequence + 1)
+  }, [isDark, isDragging])
+
+  const setThemeTo = useCallback((newTheme: "light" | "dark") => {
     const button = buttonRef.current
+    const newIsDark = newTheme === "dark"
     if (
       !button ||
+      newIsDark === isDark ||
       isTransitioningRef.current ||
       document.documentElement.dataset.magicuiThemeVt === "active"
     )
@@ -223,16 +240,15 @@ export const AnimatedThemeToggler = ({
     const applyTheme = () => {
       if (applied) return
       applied = true
-      const newTheme = !isDark
       // Always sync the class synchronously so the View Transitions API
       // snapshots the new theme inside the startViewTransition callback.
-      document.documentElement.classList.toggle("dark", newTheme)
+      document.documentElement.classList.toggle("dark", newIsDark)
       if (isControlled) {
-        onThemeChange?.(newTheme ? "dark" : "light")
+        onThemeChange?.(newTheme)
       } else {
-        setInternalIsDark(newTheme)
+        setInternalIsDark(newIsDark)
         try {
-          localStorage.setItem("theme", newTheme ? "dark" : "light")
+          localStorage.setItem("theme", newTheme)
         } catch {
           // Ignore storage access errors (e.g. private browsing or restricted iframes).
         }
@@ -349,6 +365,91 @@ export const AnimatedThemeToggler = ({
     cancelAnim,
   ])
 
+  const toggleTheme = useCallback(() => {
+    setThemeTo(isDark ? "light" : "dark")
+  }, [isDark, setThemeTo])
+
+  const snapToTheme = useCallback(
+    (targetTheme: "light" | "dark") => {
+      setIsDragging(false)
+      setIsSnapping(true)
+      setSliderPosition(targetTheme === "dark" ? 100 : 0)
+      setSnapSequence((sequence) => sequence + 1)
+      if (targetTheme !== (isDark ? "dark" : "light")) {
+        setThemeTo(targetTheme)
+      }
+    },
+    [isDark, setThemeTo]
+  )
+
+  const handleSliderMove = useCallback(
+    (clientX: number) => {
+      const slider = buttonRef.current
+      if (!slider) return
+
+      const { left, width } = slider.getBoundingClientRect()
+      if (width <= 0) return
+      const position = Math.max(0, Math.min(100, ((clientX - left) / width) * 100))
+      const snapThreshold = Math.max(0, Math.min(100, threshold))
+
+      if (!isDark && position >= snapThreshold) {
+        snapToTheme("dark")
+        return
+      }
+      if (isDark && position <= 100 - snapThreshold) {
+        snapToTheme("light")
+        return
+      }
+
+      setSliderPosition(position)
+    },
+    [isDark, snapToTheme, threshold]
+  )
+
+  const handlePointerDown = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      setIsSnapping(false)
+      setIsDragging(true)
+      handleSliderMove(event.clientX)
+    },
+    [handleSliderMove]
+  )
+
+  const handlePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (isDragging) handleSliderMove(event.clientX)
+    },
+    [handleSliderMove, isDragging]
+  )
+
+  const handlePointerUp = useCallback(() => {
+    if (!isDragging) return
+    setIsDragging(false)
+    setIsSnapping(true)
+    setSliderPosition(isDark ? 100 : 0)
+    setSnapSequence((sequence) => sequence + 1)
+  }, [isDark, isDragging])
+
+  const handleSliderKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      let targetTheme: "light" | "dark" | undefined
+      if (event.key === "ArrowLeft" || event.key === "Home") {
+        targetTheme = "light"
+      } else if (event.key === "ArrowRight" || event.key === "End") {
+        targetTheme = "dark"
+      } else if (event.key === "Enter" || event.key === " ") {
+        targetTheme = isDark ? "light" : "dark"
+      }
+      if (!targetTheme) return
+
+      event.preventDefault()
+      snapToTheme(targetTheme)
+    },
+    [isDark, snapToTheme]
+  )
+
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       onClick?.(event)
@@ -358,17 +459,61 @@ export const AnimatedThemeToggler = ({
     [onClick, toggleTheme]
   )
 
+  if (iconLayout === "slider") {
+    return (
+      <button
+        ref={buttonRef}
+        type="button"
+        role="slider"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(sliderPosition)}
+        aria-valuetext={sliderPosition >= threshold ? "Dark theme" : "Light theme"}
+        {...props}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onKeyDown={handleSliderKeyDown}
+        className={cn(
+          "theme-toggle theme-toggler-slider-button",
+          isDragging && "is-dragging",
+          isSnapping && "is-snapping",
+          className
+        )}
+        data-theme={isDark ? "dark" : "light"}
+      >
+        <span className="theme-toggler-slider" aria-hidden="true">
+          <span className="theme-toggler-slider-side">
+            {isDark && <Sun size={15} />}
+          </span>
+          <span className="theme-toggler-slider-side">
+            {!isDark && <Moon size={15} />}
+          </span>
+          <span
+            className="theme-toggler-slider-divider"
+            style={{ left: `${16 + sliderPosition * 0.68}%` }}
+          >
+            <span className="theme-toggler-slider-thumb" key={snapSequence}>
+              {isDark ? <Moon size={15} /> : <Sun size={15} />}
+            </span>
+          </span>
+        </span>
+      </button>
+    )
+  }
+
   return (
-    <InteractiveHoverButton
+    <button
+      ref={buttonRef}
       type="button"
       aria-pressed={isDark}
       {...props}
-      buttonRef={buttonRef}
       onClick={handleClick}
       className={cn("theme-toggle", className)}
     >
       {isDark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
       <span className="sr-only">Toggle dark mode</span>
-    </InteractiveHoverButton>
+    </button>
   )
 }
